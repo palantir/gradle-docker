@@ -672,16 +672,41 @@ class PalantirDockerPluginTests extends AbstractPluginTest {
 
             docker {
                 name 'test-bad-labels'
-                labels 'test_label': 'test_value'
+                labels 'test label': 'test_value'
             }
         """.stripIndent()
         when:
         BuildResult buildResult = with('docker').buildAndFail()
 
         then:
-        buildResult.output.contains("Docker label 'test_label' contains illegal characters. Label keys " +
-            "must only contain lowercase alphanumberic, `.`, or `-` characters (must match " +
-            "^[a-z0-9.-]*\$).")
+        buildResult.output.contains("Docker label 'test label' contains illegal characters. Label keys " +
+            "must only contain lowercase alphanumberic, `.`, `_`, or `-` characters (must match " +
+            "^[a-z0-9._-]*\$).")
+    }
+
+    def 'allow underscores in label keys'() {
+        given:
+        String id = 'id11'
+        file('Dockerfile') << """
+            FROM alpine:3.2
+        """.stripIndent()
+        buildFile << """
+            plugins {
+                id 'com.palantir.docker'
+            }
+
+            docker {
+                name '${id}'
+                labels 'test_label': 'test_value'
+            }
+        """.stripIndent()
+        when:
+        BuildResult buildResult = with('docker').build()
+
+        then:
+        buildResult.task(':docker').outcome == TaskOutcome.SUCCESS
+        exec("docker inspect --format '{{.Config.Labels}}' ${id}").contains("test_label")
+        execCond("docker rmi -f ${id}")
     }
 
     def 'check if compute name replaces the name correctly'() {
